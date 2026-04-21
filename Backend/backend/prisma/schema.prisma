@@ -15,28 +15,25 @@ enum Role {
   CASHIER
 }
 
-// 2. User Model (Updated with Returns relation)
 model User {
-  id       String  @id @default(cuid())
-  email    String  @unique
-  password String
-  name     String?
-  role     Role    @default(CASHIER)
-  isActive Boolean @default(true)
-
+  id             String       @id @default(cuid())
+  email          String       @unique
+  password       String
+  name           String?
+  role           Role         @default(CASHIER)
+  isActive       Boolean      @default(true)
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branchId       String?
   branch         Branch?      @relation(fields: [branchId], references: [id])
 
-  // Tracking
-  sales       Sale[]
-  purchases   Purchase[]
-  adjustments InventoryAdjustment[]
-  transfers   StockTranfer[]
-
-  // --- NEW: Tracking Returns ---
+  sales            Sale[]
+  purchases        Purchase[]
+  adjustments      InventoryAdjustment[]
+  transfers        StockTransfer[] // Fixed Typo
   processedReturns SaleReturn[]
+  sentRequests     CashRequest[]         @relation("SentRequests")
+  approvedRequests CashRequest[]         @relation("Approvals")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -58,22 +55,22 @@ model Organization {
 }
 
 model Branch {
-  id             String       @id @default(cuid())
-  name           String
-  code           String?      @unique
-  address        String?
-  contactNumber  String?
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
+  id                   String                @id @default(cuid())
+  name                 String
+  code                 String?               @unique
+  address              String?
+  contactNumber        String?
+  organizationId       String
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   users                User[]
   products             Product[]
   suppliers            Supplier[]
   purchases            Purchase[]
   inventoryAdjustments InventoryAdjustment[]
-  stockTranfersFrom    StockTranfer[]        @relation("fromBranch")
-  stockTranfersTo      StockTranfer[]        @relation("ToBranch")
+  stockTransfersFrom   StockTransfer[]       @relation("fromBranch") // Fixed Typo
+  stockTransfersTo     StockTransfer[]       @relation("toBranch") // Fixed Case
   sales                Sale[]
+  cashBalance          Float                 @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -92,54 +89,81 @@ model Category {
   updatedAt   DateTime   @updatedAt
 }
 
-// Product Model (Updated with Return Items relation)
 model Product {
-  id            String   @id @default(cuid())
-  name          String
-  sku           String?
-  barcode       String?
-  categoryId    String
-  branchId      String
-  category      Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  branch        Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  material      String?
-  shape         String?
-  weight        String?
-  color         String?
-  price         Float
-  cost          Float
-  unit          String   @default("pcs")
-  isActive      Boolean  @default(true)
-  stockQuantity Int      @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
+  id                   String                @id @default(cuid())
+  name                 String
+  sku                  String?
+  barcode              String?
+  categoryId           String
+  branchId             String
+  category             Category              @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  branch               Branch                @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  material             String?
+  shape                String?
+  weight               String?
+  color                String?
+  price                Float
+  cost                 Float
+  unit                 String                @default("pcs")
+  isActive             Boolean               @default(true)
+  stockQuantity        Int                   @default(0)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
   purchaseItems        PurchaseItem[]
   inventoryAdjustments InventoryAdjustment[]
-  stockTranfers        StockTranfer[]
+  stockTransfers       StockTransfer[] // Fixed Typo
   discounts            Discount[]
   saleItems            SaleItem[]
-
-  // --- NEW: Return Items ---
-  returnItems SaleReturnItem[]
+  returnItems          SaleReturnItem[]
 
   @@unique([sku, branchId])
   @@unique([barcode, branchId])
 }
 
 model Discount {
-  id         String     @id @default(cuid())
-  name       String
-  type       String
-  value      Float
-  scope      String
+  id    String       @id @default(cuid())
+  name  String
+  code  String?      @unique
+  type  DiscountType
+  value Float
+
+  config Json? // BOGO waghaira ke liye theek hai
+
+  scope DiscountScope
+
   products   Product[]
   categories Category[]
-  validFrom  DateTime   @default(now())
+
+  // --- YE LINE ADD KAREIN ---
+  minQuantity Int? @default(1) // <-- Ye missing thi jo error de rahi thi
+  // -------------------------
+
+  minPurchase Float @default(0)
+  usageLimit  Int?
+  usedCount   Int   @default(0)
+
+  validFrom  DateTime @default(now())
   validUntil DateTime
-  isActive   Boolean    @default(true)
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
+  isActive   Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sales Sale[]
+}
+
+// Enums bana len taakay typos na hon
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+  BOGO
+  BULK
+}
+
+enum DiscountScope {
+  PRODUCT
+  CATEGORY
+  GLOBAL
 }
 
 model Supplier {
@@ -157,8 +181,8 @@ model Supplier {
 
 model Purchase {
   id          String         @id @default(cuid())
-  supplierid  String
-  supplier    Supplier       @relation(fields: [supplierid], references: [id], onDelete: Cascade)
+  supplierId  String // Fixed casing
+  supplier    Supplier       @relation(fields: [supplierId], references: [id], onDelete: Cascade)
   branchId    String
   branch      Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
   createdById String?
@@ -168,19 +192,23 @@ model Purchase {
   status      Boolean        @default(false)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
+
+  // Link to Accounting
+  journalEntry   JournalEntry? @relation(fields: [journalEntryId], references: [id])
+  journalEntryId String?
 }
 
 model PurchaseItem {
-  id         String   @id @default(cuid())
-  purchaseId String
-  purchase   Purchase @relation(fields: [purchaseId], references: [id])
-  productId  String
-  product    Product  @relation(fields: [productId], references: [id])
-  quantity   Int
-  Discount   Float    @default(0)
-  total_d    Float    @default(0)
-  costPrice  Float
-  total      Float
+  id            String   @id @default(cuid())
+  purchaseId    String
+  purchase      Purchase @relation(fields: [purchaseId], references: [id])
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  quantity      Int
+  discount      Float    @default(0) // Fixed casing
+  totalDiscount Float    @default(0) // Renamed from total_d for clarity
+  costPrice     Float
+  total         Float
 }
 
 model InventoryAdjustment {
@@ -209,7 +237,8 @@ enum InventoryAdjustmentType {
   SALE
 }
 
-model StockTranfer {
+// Fixed Typo: StockTransfer instead of StockTranfer
+model StockTransfer {
   id           String         @id @default(cuid())
   fromBranchId String
   toBranchId   String
@@ -220,7 +249,7 @@ model StockTranfer {
   createdBy    User?          @relation(fields: [createdById], references: [id])
   createdAt    DateTime       @default(now())
   fromBranch   Branch         @relation("fromBranch", fields: [fromBranchId], references: [id])
-  toBranch     Branch         @relation("ToBranch", fields: [toBranchId], references: [id])
+  toBranch     Branch         @relation("toBranch", fields: [toBranchId], references: [id])
   product      Product        @relation(fields: [productId], references: [id])
 }
 
@@ -231,26 +260,29 @@ enum TransferStatus {
   COMPLETED
 }
 
-// Sale Model (Updated with Returns relation)
 model Sale {
-  id             String     @id @default(cuid())
-  invoiceNo      String     @unique
+  id             String        @id @default(cuid())
+  invoiceNo      String        @unique
   customerName   String?
   customerPhone  String?
   branchId       String
-  branch         Branch     @relation(fields: [branchId], references: [id])
+  branch         Branch        @relation(fields: [branchId], references: [id])
   createdById    String?
-  createdBy      User?      @relation(fields: [createdById], references: [id])
+  createdBy      User?         @relation(fields: [createdById], references: [id])
   totalAmount    Float
   discountAmount Float
   finalAmount    Float
-  paymentMethod  String     @default("CASH")
+  paymentMethod  String        @default("CASH")
   items          SaleItem[]
+  returns        SaleReturn[]
+  journalEntry   JournalEntry? @relation(fields: [journalEntryId], references: [id])
+  journalEntryId String?
 
-  // --- NEW: Link to Returns ---
-  returns SaleReturn[]
+  createdAt  DateTime  @default(now())
+  discount   Discount? @relation(fields: [discountId], references: [id])
+  discountId String?
 
-  createdAt DateTime @default(now())
+  couponCode String?
 }
 
 model SaleItem {
@@ -264,32 +296,28 @@ model SaleItem {
   subTotal  Float
 }
 
-// --- NEW TABLES FOR SALES RETURN ---
-
 model SaleReturn {
-  id     String @id @default(cuid())
-  saleId String
-  sale   Sale   @relation(fields: [saleId], references: [id])
-
-  returnDate  DateTime @default(now())
-  reason      String?
-  totalRefund Float
-
-  items SaleReturnItem[]
-
-  // Manager Tracking
+  id            String           @id @default(cuid())
+  saleId        String
+  sale          Sale             @relation(fields: [saleId], references: [id])
+  returnDate    DateTime         @default(now())
+  reason        String?
+  totalRefund   Float
+  items         SaleReturnItem[]
   processedById String?
-  processedBy   User?   @relation(fields: [processedById], references: [id])
+  processedBy   User?            @relation(fields: [processedById], references: [id])
+
+  // Link to Accounting for Refunds
+  journalEntry   JournalEntry? @relation(fields: [journalEntryId], references: [id])
+  journalEntryId String?
 }
 
 model SaleReturnItem {
-  id         String     @id @default(cuid())
-  returnId   String
-  saleReturn SaleReturn @relation(fields: [returnId], references: [id])
-
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
-
+  id           String     @id @default(cuid())
+  returnId     String
+  saleReturn   SaleReturn @relation(fields: [returnId], references: [id])
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id])
   quantity     Int
   refundAmount Float
 }
@@ -317,10 +345,16 @@ model Account {
 }
 
 model JournalEntry {
-  id           String        @id @default(cuid())
-  date         DateTime      @default(now())
-  description  String
-  referenceId  String?
+  id          String   @id @default(cuid())
+  date        DateTime @default(now())
+  description String
+  referenceId String? // Can store Invoice ID or Purchase ID string here too
+
+  // Relations to Operations (Optional but recommended)
+  sales     Sale[]
+  purchases Purchase[]
+  returns   SaleReturn[]
+
   transactions Transaction[]
 }
 
@@ -332,4 +366,30 @@ model Transaction {
   journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
   debit          Float        @default(0)
   credit         Float        @default(0)
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model CashRequest {
+  id     String        @id @default(cuid())
+  amount Float
+  reason String
+  status RequestStatus @default(PENDING)
+
+  // Relations
+  requesterId String
+  requester   User   @relation("SentRequests", fields: [requesterId], references: [id])
+
+  // Jisne approve kiya (Manager ya Admin)
+  approverId String?
+  approver   User?   @relation("Approvals", fields: [approverId], references: [id])
+
+  branchId String? // Taake Manager sirf apni branch ki req dekhe
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

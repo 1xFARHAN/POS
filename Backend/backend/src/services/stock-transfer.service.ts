@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException } from "@nestjs/common";
-import { PrismaService } from "prisma/prisma.service";
+import { PrismaService } from "../../prisma/prisma.service"; // Ensure path is correct
 import { CreateStockTransferDto } from "src/dtos/create-transfer.dto";
 import { TransferStatus, InventoryAdjustmentType } from "@prisma/client";
 
@@ -8,9 +8,8 @@ export class StockTransferService {
     constructor(private readonly prisma: PrismaService) {}
 
     // --- 1. CREATE TRANSFER ---
-    // FIX: Added userId parameter
     async initiateTransfer(data: CreateStockTransferDto, userId: string) {
-        const { fromBranchId, toBranchId, items, notes } = data;
+        const { fromBranchId, toBranchId, items } = data;
 
         if (fromBranchId === toBranchId) {
             throw new BadRequestException("Source and Destination branches cannot be same");
@@ -20,7 +19,7 @@ export class StockTransferService {
             const createdTransfers: any[] = [];
 
             for (const item of items) {
-                // Check Stock
+                // Check Stock in Source Branch
                 const fromProduct = await tx.product.findFirst({
                     where: { id: item.productId, branchId: fromBranchId }
                 });
@@ -31,15 +30,14 @@ export class StockTransferService {
                     throw new BadRequestException(`Insufficient stock for product: ${fromProduct.name}`);
                 }
 
-                // Create Record
-                const transfer = await tx.stockTranfer.create({
+                // Create Transfer Record (Status: PENDING)
+                const transfer = await tx.stockTransfer.create({
                     data: {
                         fromBranchId: fromBranchId,
                         toBranchId: toBranchId,
                         productId: item.productId,
                         quantity: item.quantity,
                         status: TransferStatus.PENDING,
-                        // FIX: User Link
                         createdById: userId, 
                     },
                     include: { product: true, fromBranch: true, toBranch: true }
@@ -53,13 +51,12 @@ export class StockTransferService {
 
     // --- 2. GET ALL TRANSFERS ---
     async findAll() {
-        const transfers = await this.prisma.stockTranfer.findMany({
+        const transfers = await this.prisma.stockTransfer.findMany({
             orderBy: { createdAt: 'desc' },
             include: {
                 fromBranch: true,
                 toBranch: true,
                 product: true,
-                // Include Creator Info
                 createdBy: { select: { name: true, email: true } } 
             }
         });
@@ -80,10 +77,9 @@ export class StockTransferService {
     }
 
     // --- 3. UPDATE STATUS ---
-    // FIX: Added userId to track who approved/received
     async updateStatus(id: string, status: TransferStatus, userId: string) {
         return this.prisma.$transaction(async (tx) => {
-            const transfer = await tx.stockTranfer.findUnique({
+            const transfer = await tx.stockTransfer.findUnique({
                 where: { id },
                 include: { product: true }
             });
@@ -92,9 +88,10 @@ export class StockTransferService {
 
             const currentStatus = transfer.status;
 
-            // A. PENDING -> APPROVED (Move Stock OUT from Source)
+            // A. PENDING -> APPROVED (Stock Deducted form Source)
+            // Abhi sirf nikal jayega, destination pe tab add hoga jab "COMPLETED" hoga
             if (status === TransferStatus.APPROVED && currentStatus === TransferStatus.PENDING) {
-                // 1. Deduct Stock
+                // 1. Deduct Stock form Source
                 await tx.product.update({
                     where: { id: transfer.productId },
                     data: { stockQuantity: { decrement: transfer.quantity } }
@@ -114,7 +111,7 @@ export class StockTransferService {
                 });
             }
 
-            // B. APPROVED -> COMPLETED (Move Stock IN to Destination)
+            // B. APPROVED -> COMPLETED (Stock Added to Destination)
             if (status === TransferStatus.COMPLETED && currentStatus === TransferStatus.APPROVED) {
                 const sourceProduct = transfer.product;
                 let destProductId = "";
@@ -125,6 +122,7 @@ export class StockTransferService {
                 });
 
                 if (destProduct) {
+                    // Update existing
                     await tx.product.update({
                         where: { id: destProduct.id },
                         data: { stockQuantity: { increment: transfer.quantity } }
@@ -132,6 +130,7 @@ export class StockTransferService {
                     destProductId = destProduct.id;
                 } else {
                     // Create new product in destination
+                    // Exclude IDs and timestamps
                     const { id, branchId, createdAt, updatedAt, ...productData } = sourceProduct;
                     const newProd = await tx.product.create({
                         data: {
@@ -158,6 +157,7 @@ export class StockTransferService {
             }
             
             // C. APPROVED -> REJECTED (Revert Stock to Source)
+            // Agar "Approve" ho chuka tha (matlab source se nikal gaya tha), to wapis daalna parega
             if (status === TransferStatus.REJECTED && currentStatus === TransferStatus.APPROVED) {
                  await tx.product.update({
                     where: { id: transfer.productId },
@@ -169,16 +169,16 @@ export class StockTransferService {
                     data: {
                         productId: transfer.productId,
                         branchId: transfer.fromBranchId,
-                        type: InventoryAdjustmentType.RETURN, // or MANUAL_ADD
+                        type: InventoryAdjustmentType.MANUAL_ADD, // Reverting logic
                         quantity: transfer.quantity,
                         referenceId: transfer.id,
-                        reason: `Transfer Rejected (Reverted)`,
+                        reason: `Transfer Rejected (Stock Reverted)`,
                         createdById: userId
                     }
                 });
             }
 
-            return tx.stockTranfer.update({
+            return tx.stockTransfer.update({
                 where: { id },
                 data: { status }
             });
@@ -188,10 +188,10 @@ export class StockTransferService {
     // --- 4. DELETE TRANSFER ---
     async remove(id: string) {
         return this.prisma.$transaction(async (tx) => {
-            const transfer = await tx.stockTranfer.findUnique({ where: { id } });
+            const transfer = await tx.stockTransfer.findUnique({ where: { id } });
             if (!transfer) throw new BadRequestException("Transfer not found");
 
-            // Safety Check: If it was "Approved/In Transit", return stock before deleting
+            // Safety Check: If it was "Approved/In Transit", return stock before deleting record
             if (transfer.status === TransferStatus.APPROVED) {
                 await tx.product.update({
                     where: { id: transfer.productId },
@@ -207,12 +207,12 @@ export class StockTransferService {
                         quantity: transfer.quantity,
                         referenceId: transfer.id,
                         reason: `Transfer Record Deleted (Stock Restored)`,
-                        createdById: null // Deletion might not have user tracking in this flow yet
+                        createdById: null 
                     }
                 });
             }
 
-            return tx.stockTranfer.delete({ where: { id } });
+            return tx.stockTransfer.delete({ where: { id } });
         });
     }
 }

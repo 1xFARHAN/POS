@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreatePurchaseDto } from '../dtos/create-purchase.dto';
-import { PrismaService } from 'prisma/prisma.service';
+import { PrismaService } from '../../prisma/prisma.service'; // Check path
 import { InventoryAdjustmentType } from '@prisma/client';
 
 @Injectable()
@@ -23,10 +23,8 @@ export class PurchaseService {
             status: data.status ?? false,
             totalAmount: 0,
             
-            // --- FIX IS HERE (Connect Syntax) ---
-            // Direct string 'createdById: userId' ki jagah ye use karein:
+            // Connect User Relation
             createdBy: userId ? { connect: { id: userId } } : undefined,
-            // ------------------------------------
           },
         });
 
@@ -46,9 +44,16 @@ export class PurchaseService {
                 throw new NotFoundException(`Product SKU ${originalProduct.sku} not found in branch ${branchId}`);
             }
 
-            const discountedPrice = item.Discount < 1 
-                ? item.costprice * (1 - item.Discount) 
-                : item.costprice - item.Discount;
+            // FIX: Using lowercase 'discount' and adding fallback
+            const discountVal = item.Discount || 0; 
+            const costPrice = item.costprice;
+
+            // Calculate Discounted Price
+            // Assuming discount < 1 means percentage (e.g. 0.10 for 10%)
+            // and discount >= 1 means fixed amount (e.g. 100 PKR)
+            const discountedPrice = discountVal > 0 && discountVal < 1 
+                ? costPrice * (1 - discountVal) 
+                : costPrice - discountVal;
 
             const lineTotal = discountedPrice * item.quantity;
             totalAmount += lineTotal;
@@ -58,9 +63,10 @@ export class PurchaseService {
                     purchaseId: purchase.id,
                     productId: targetProduct.id, 
                     quantity: item.quantity,
-                    costPrice: item.costprice,
-                    Discount: item.Discount,
-                    total_d: discountedPrice,
+                    costPrice: costPrice,
+                    // FIX: Database column name is lowercase 'discount'
+                    discount: discountVal,
+                    totalDiscount: costPrice - discountedPrice, // Storing amount saved per unit
                     total: lineTotal,
                 }
             });
@@ -80,8 +86,6 @@ export class PurchaseService {
                     quantity: item.quantity,
                     referenceId: purchase.id,
                     reason: `Purchase from Supplier`,
-                    
-                    // --- FIX HERE TOO ---
                     createdById: userId, 
                 }
             });
@@ -99,7 +103,7 @@ export class PurchaseService {
     }, { maxWait: 5000, timeout: 10000 });
   }
 
-  // ... (findAll, findOne, remove same rahenge)
+  // ... (Rest of the methods remain same)
   findAll() {
     return this.prisma.purchase.findMany({
       include: {

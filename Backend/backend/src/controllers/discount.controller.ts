@@ -52,4 +52,10 @@ export class DiscountController {
   findOne(@Param('id') id: string) {
     return this.service.findOne(id);
   }
+
+  @Post('validate')
+  @Roles(Role.SUPERADMIN, Role.ADMIN, Role.MANAGER, Role.CASHIER)
+  validateCoupon(@Body('code') code: string) {
+    return this.service.validateByCode(code);
+  }
 }

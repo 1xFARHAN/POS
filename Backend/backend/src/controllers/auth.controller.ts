@@ -18,7 +18,7 @@ export class AuthController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN, Role.SUPERADMIN) 
-  @Post('register')
+  @Post('register') 
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }

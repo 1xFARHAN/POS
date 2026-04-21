@@ -21,6 +21,6 @@ export class InventoryRepository{
     }
 
     async recordTransfer(data:any){
-        return this.prisma.stockTranfer.create({data})
+        return this.prisma.stockTransfer.create({data})
     }
 }

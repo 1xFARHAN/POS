@@ -18,6 +18,8 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "db:push": "dotenv -e .env -- npx prisma db push",
+    "db:migrate": "dotenv -e .env -- prisma migrate reset",
+    "db:add": "dotenv -e .env -- npx prisma migrate dev --name added_cash_requests",
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {

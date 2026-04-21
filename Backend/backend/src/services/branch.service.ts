@@ -85,15 +85,12 @@ export class BranchService {
       await prisma.inventoryAdjustment.deleteMany({ where: { branchId } });
 
       // 6. Delete StockTransfers
-      await prisma.stockTranfer.deleteMany({
+      await prisma.stockTransfer.deleteMany({
         where: { OR: [{ fromBranchId: branchId }, { toBranchId: branchId }] },
       });
 
       // 7. Delete Products
       await prisma.product.deleteMany({ where: { branchId } });
-      
-      // 8. Delete Sales (Ye missing tha pichle code me)
-      // Sales delete karna zaroori hai warna branch delete nahi hogi (Foreign Key constraint)
       const sales = await prisma.sale.findMany({ where: { branchId }, select: { id: true } });
       for(const sale of sales) {
           await prisma.saleItem.deleteMany({ where: { saleId: sale.id } });

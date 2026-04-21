@@ -1,25 +1,48 @@
-import { IsArray, IsBoolean, IsDateString, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from "class-validator";
+import { IsArray, IsBoolean, IsDateString, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from "class-validator";
+import { DiscountType, DiscountScope } from "@prisma/client";
 
 export class CreateDiscountDto {
   @IsString()
   @IsNotEmpty()
   name: string;
 
-  @IsEnum(['percentage', 'fixed'])
-  type: string;
+  @IsOptional()
+  @IsString()
+  code?: string;
+
+  @IsEnum(DiscountType)
+  type: DiscountType;
 
   @IsNumber()
+  @Min(0)
   value: number;
 
-  @IsEnum(['product', 'category'])
-  scope: string;
+  @IsEnum(DiscountScope)
+  scope: DiscountScope;
   
   @IsArray()
   @IsString({ each: true })
-  @IsNotEmpty()
+  @IsOptional()
   targetIds: string[];
 
-  @IsDateString() // Frontend datetime-local string bhejta hai
+  // --- YE MISSING THA, ISAY ADD KAREIN ---
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  usageLimit?: number; 
+  // --------------------------------------
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  minQuantity?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  minPurchase?: number;
+
+  @IsDateString()
   validUntil: string;
 
   @IsOptional()

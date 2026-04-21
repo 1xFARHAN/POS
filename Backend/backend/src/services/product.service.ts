@@ -106,7 +106,7 @@ export class ProductService {
     return this.prisma.$transaction(async (prisma) => {
       await prisma.purchaseItem.deleteMany({ where: { productId: id } });
       await prisma.inventoryAdjustment.deleteMany({ where: { productId: id } });
-      await prisma.stockTranfer.deleteMany({ where: { productId: id } });
+      await prisma.stockTransfer.deleteMany({ where: { productId: id } });
       return prisma.product.delete({ where: { id } });
     });
   }

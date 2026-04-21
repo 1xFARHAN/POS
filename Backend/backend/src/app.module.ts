@@ -17,10 +17,11 @@ import { AccountModule } from './modules/account.module';
 import { AuthModule } from './modules/auth.module';
 import { DashboardModule } from './modules/dashboard.module';
 import { SaleReturnModule } from './modules/sales-return.module';
+import { CashRequestsModule } from './modules/cashrequest.module';
 
 
 @Module({
-  imports: [ConfigModule.forRoot({isGlobal: true}),OrganizationModule, BranchModule, CategoryModule, ProductModule, PrismaModule, SupplierModule,InventoryModule, PurchaseModule,DiscountModule,SaleModule,TransferModule,AccountModule,AuthModule,DashboardModule,SaleReturnModule],
+  imports: [ConfigModule.forRoot({isGlobal: true}),OrganizationModule, BranchModule, CategoryModule, ProductModule, PrismaModule, SupplierModule,InventoryModule, PurchaseModule,DiscountModule,SaleModule,TransferModule,AccountModule,AuthModule,DashboardModule,SaleReturnModule,CashRequestsModule],
   controllers: [AppController],
   providers: [AppService],
 })
